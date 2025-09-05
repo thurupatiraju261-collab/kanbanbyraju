@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CRM Kanban Dashboard</title>
+  <style>
+    :root{
+      --bg: #0b1220;
+      --card: #121a2b;
+      --muted: #9fb3c8;
+      --text: #e8f0ff;
+      --accent: #6be675;
+      --accent-2: #4cc9f0;
+      --warn: #ff6b6b;
+      --ring: rgba(108, 99, 255, .45);
+    }
+
+    *{ box-sizing: border-box; }
+    html, body{ height: 100%; }
+    body{
+      margin: 0;
+      font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      color: var(--text);
+      background:
+        radial-gradient(1200px 600px at 10% -10%, rgba(76,201,240,.15), transparent 60%),
+        radial-gradient(900px 500px at 110% 10%, rgba(107,230,117,.12), transparent 50%),
+        linear-gradient(180deg, #0b1220 0%, #0b1220 100%);
+      overflow: hidden;
+    }
+
+    /* --- Shiny header --- */
+    .header{
+      position: sticky; top: 0; z-index: 10;
+      display:flex; align-items:center; gap:.8rem; justify-content:space-between;
+      padding: 14px 20px; backdrop-filter: blur(6px);
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,0));
+      border-bottom: 1px solid rgba(255,255,255,.08);
+      box-shadow: 0 8px 30px rgba(0,0,0,.35);
+    }
+    .logo{
+      display:flex; align-items:center; gap:.6rem; font-weight: 700; letter-spacing:.3px;
+    }
+    .logo .gem{
+      width: 28px; height: 28px; border-radius: 8px; position: relative; overflow:hidden;
+      background: conic-gradient(from 210deg, #6be675, #4cc9f0, #a78bfa, #6be675);
+      box-shadow: 0 0 0 2px rgba(255,255,255,.08) inset, 0 6px 20px rgba(0,0,0,.45);
+      animation: spin 10s linear infinite;
+    }
+    @keyframes spin{ to{ transform: rotate(360deg);} }
+    .shine{
+      position: relative;
+      background: linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,0));
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .shine:after{
+      content:""; position:absolute; inset:0; translate:-150% 0;
+      background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.5) 50%, transparent 60%);
+      animation: shimmer 3.5s ease-in-out infinite;
+    }
+    @keyframes shimmer{ 50%{ translate: 150% 0; } }
+
+    /* --- Layout --- */
+    .wrap{ height: calc(100% - 64px); display:flex; gap: 14px; padding: 14px; overflow:auto; }
+
+    .board{ display:grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr); gap:14px; width:100%; }
+
+    .col{
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 16px; min-height: 520px; max-height: calc(100vh - 140px);
+      display:flex; flex-direction: column; overflow:hidden;
+      box-shadow: 0 20px 40px rgba(0,0,0,.35), 0 0 0 1px rgba(255,255,255,.04) inset;
+    }
+    .col-header{ padding: 12px; display:flex; align-items:center; gap:.6rem; justify-content: space-between; border-bottom:1px solid rgba(255,255,255,.06); background: rgba(255,255,255,.02); }
+    .col-title{ font-weight: 700; display:flex; align-items:center; gap:.5rem; }
+    .pill{ font-size:12px; padding:.2rem .5rem; border-radius: 10px; color:#0b1220; background: #dbeafe; }
+
+    .list{ padding: 10px; overflow:auto; flex:1; display:flex; flex-direction:column; gap:10px; }
+
+    .deal{
+      background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.01));
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 14px; padding: 10px; gap:8px;
+      display:flex; flex-direction:column; cursor: grab; user-select:none;
+      transition: transform .08s ease, box-shadow .2s ease, border-color .2s ease;
+    }
+    .deal:active{ cursor: grabbing; }
+    .deal:hover{ box-shadow: 0 10px 22px rgba(0,0,0,.35), 0 0 0 1px var(--ring); }
+
+    .deal .row{ display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+    .deal .title{ font-weight:700; }
+    .deal small{ color: var(--muted); }
+    .tags{ display:flex; gap:6px; flex-wrap: wrap; }
+    .tag{ font-size: 11px; padding:.18rem .45rem; border-radius: 999px; border:1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.02); }
+
+    .ghost{ opacity:.6; border-style:dashed; }
+
+    .drop-hint{ outline: 2px dashed rgba(255,255,255,.22); outline-offset:-8px; }
+
+    .toolbar{ display:flex; gap:8px; }
+    .btn, button{
+      appearance:none; border:none; outline:none; cursor:pointer;
+      padding: 8px 12px; border-radius: 12px; font-weight: 700; color: #0b1220;
+      background: linear-gradient(180deg, #a7f3d0, #6ee7b7);
+      box-shadow: 0 6px 16px rgba(0,0,0,.35), 0 0 0 1px rgba(255,255,255,.18) inset;
+      transition: transform .06s ease, box-shadow .2s ease;
+    }
+    .btn:active{ transform: translateY(1px); box-shadow: 0 3px 10px rgba(0,0,0,.35); }
+    .btn.secondary{ color: var(--text); background: linear-gradient(180deg, #1f2937, #111827); }
+    .btn.warn{ color:#fff; background: linear-gradient(180deg, #fb7185, #ef4444); }
+
+    /* Modal */
+    dialog.modal{
+      border:none; border-radius: 16px; padding:0; background: var(--card); color:var(--text);
+      width: 560px; max-width: calc(100vw - 24px);
+      box-shadow: 0 25px 60px rgba(0,0,0,.55);
+    }
+    .modal::backdrop{ background: rgba(3,6,12,.6); backdrop-filter: blur(2px); }
+    .modal header{ padding: 14px 16px; border-bottom:1px solid rgba(255,255,255,.08); font-weight: 800; display:flex; justify-content:space-between; align-items:center; }
+    .modal .content{ padding: 16px; display:grid; gap:12px; grid-template-columns: 1fr 1fr; }
+    .modal .content label{ display:flex; gap:6px; flex-direction:column; font-size:12px; color:var(--muted); }
+    .modal .content input, .modal .content select, .modal .content textarea{
+      background: rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.12); color:var(--text);
+      padding:10px; border-radius: 10px; outline: none; width:100%;
+    }
+    .modal .actions{ display:flex; justify-content:flex-end; gap:10px; padding: 12px 16px; border-top:1px solid rgba(255,255,255,.08); }
+
+    /* Toast */
+    .toast{
+      position: fixed; right: 14px; bottom: 14px; z-index: 50;
+      background: linear-gradient(180deg, rgba(255,255,255,.1), rgba(255,255,255,.04));
+      border: 1px solid rgba(255,255,255,.12); color:var(--text);
+      padding: 12px 14px; border-radius: 12px; display:none; min-width: 200px;
+      box-shadow: 0 16px 40px rgba(0,0,0,.45);
+    }
+
+    /* Failure reaction */
+    .shake{ animation: shake .45s linear; }
+    @keyframes shake{
+      0%,100%{ transform: translateX(0); }
+      20%{ transform: translateX(-6px) rotate(-.5deg); }
+      40%{ transform: translateX(6px) rotate(.6deg); }
+      60%{ transform: translateX(-4px) rotate(-.4deg); }
+      80%{ transform: translateX(3px) rotate(.3deg); }
+    }
+    .flash-red{ animation: flash .8s ease; }
+    @keyframes flash{ from{ box-shadow: 0 0 0 0 rgba(239,68,68,.9) inset; } to{ box-shadow: 0 0 0 12px rgba(239,68,68,0) inset; } }
+
+    /* Confetti Canvas */
+    #confetti{ position: fixed; inset:0; pointer-events:none; z-index: 60; }
+
+    /* Helpers */
+    .muted{ color: var(--muted); }
+    .hidden{ display:none !important; }
+    .count{ opacity:.7; font-size:12px; }
+
+    /* Responsive tweaks */
+    @media (max-width: 900px){ .board{ grid-auto-columns: minmax(86vw, 1fr); } }
+  </style>
+</head>
+<body>
+  <canvas id="confetti"></canvas>
+  <div class="header shine">
+    <div class="logo"><div class="gem"></div> CRM Kanban Dashboard</div>
+    <div class="toolbar">
+      <button id="addDealBtn" class="btn">＋ Add Deal</button>
+      <button id="clearAllBtn" class="btn secondary" title="Reset board">Reset</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div id="board" class="board">
+      <!-- Columns will be injected here -->
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast"></div>
+
+  <!-- Deal Modal -->
+  <dialog id="dealModal" class="modal">
+    <header>
+      <span id="modalTitle">Add Deal</span>
+      <button id="closeModal" class="btn secondary">✕</button>
+    </header>
+    <form id="dealForm" method="dialog">
+      <div class="content">
+        <input type="hidden" id="dealId" />
+        <label>Title
+          <input id="title" required placeholder="e.g. 2000 units – Model X" />
+        </label>
+        <label>Company
+          <input id="company" required placeholder="Client name" />
+        </label>
+        <label>Owner
+          <input id="owner" placeholder="Assignee" />
+        </label>
+        <label>Value (₹)
+          <input id="value" type="number" min="0" step="1000" placeholder="500000" />
+        </label>
+        <label>Close Date
+          <input id="closeDate" type="date" />
+        </label>
+        <label>Status
+          <select id="status">
+            <option>New</option>
+            <option>Qualified</option>
+            <option>Proposal</option>
+            <option>Negotiation</option>
+            <option>Won</option>
+            <option>Lost</option>
+          </select>
+        </label>
+        <label style="grid-column:1/-1">Notes
+          <textarea id="notes" rows="3" placeholder="Quick context..."></textarea>
+        </label>
+      </div>
+      <div class="actions">
+        <button class="btn secondary" value="cancel" formnovalidate>Cancel</button>
+        <button id="saveDeal" class="btn" value="default">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    /* ===============================
+       State & Persistence
+       =============================== */
+    const STORAGE_KEY = 'crm_kanban_deals_v1';
+    const DEFAULT_COLUMNS = [
+      { key:'New', color:'#93c5fd' },
+      { key:'Qualified', color:'#a7f3d0' },
+      { key:'Proposal', color:'#fde68a' },
+      { key:'Negotiation', color:'#fca5a5' },
+      { key:'Won', color:'#86efac' },
+      { key:'Lost', color:'#fda4af' },
+    ];
+
+    /** @type {Array<{id:string,title:string,company:string,owner:string,value:number,closeDate?:string,notes?:string,status:string}>} */
+    let deals = [];
+
+    const $ = sel => document.querySelector(sel);
+    const $$ = sel => Array.from(document.querySelectorAll(sel));
+
+    function load(){
+      try{ deals = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+      catch{ deals = []; }
+      if(!deals.length){
+        // Seed with sample deals
+        deals = [
+          { id: uid(), title:'Pilot for Analytics Suite', company:'Acme Corp', owner:'Aisha', value: 350000, closeDate: nextDate(12), status:'New', notes:'Needs security doc.' },
+          { id: uid(), title:'Renewal – 3 yr', company:'Nexon Labs', owner:'Ravi', value: 1200000, closeDate: nextDate(35), status:'Qualified' },
+          { id: uid(), title:'Hardware Bundle', company:'Orbitron', owner:'Meera', value: 800000, closeDate: nextDate(21), status:'Proposal' },
+          { id: uid(), title:'Strategic Deal', company:'SkyLift', owner:'John', value: 2400000, closeDate: nextDate(60), status:'Negotiation' },
+        ];
+        save();
+      }
+    }
+    function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(deals)); updateCounts(); }
+
+    function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+    function nextDate(offset){ const d=new Date(Date.now()+offset*86400000); return d.toISOString().slice(0,10); }
+
+    /* ===============================
+       Rendering
+       =============================== */
+    function renderBoard(){
+      const board = $('#board');
+      board.innerHTML = '';
+      for(const col of DEFAULT_COLUMNS){
+        const list = document.createElement('div');
+        list.className = 'list';
+        list.dataset.status = col.key;
+        list.addEventListener('dragover', onDragOver);
+        list.addEventListener('drop', onDrop);
+
+        const column = document.createElement('section');
+        column.className = 'col';
+        column.dataset.status = col.key;
+
+        const header = document.createElement('div');
+        header.className = 'col-header';
+        header.innerHTML = `
+          <div class="col-title">${iconFor(col.key)} ${col.key} <span class="pill" style="background:${col.color}"><span class="count" data-count="${col.key}">0</span></span></div>
+          <div class="muted">Drag cards here</div>
+        `;
+
+        column.appendChild(header);
+        column.appendChild(list);
+        board.appendChild(column);
+      }
+
+      for(const deal of deals){ addDealCard(deal); }
+      updateCounts();
+    }
+
+    function addDealCard(deal){
+      const list = `.list[data-status="${deal.status}"]`;
+      const container = document.querySelector(list);
+      if(!container) return;
+
+      const card = document.createElement('article');
+      card.className = 'deal';
+      card.draggable = true;
+      card.dataset.id = deal.id;
+      card.addEventListener('dragstart', onDragStart);
+      card.addEventListener('dragend', onDragEnd);
+
+      card.innerHTML = `
+        <div class="row">
+          <div class="title">${escapeHtml(deal.title)}</div>
+          <div class="toolbar">
+            <button class="btn secondary" data-edit>Edit</button>
+            <button class="btn warn" data-del>Delete</button>
+          </div>
+        </div>
+        <div class="row muted">
+          <span>🏢 ${escapeHtml(deal.company)}</span>
+          <span>👤 ${escapeHtml(deal.owner || '—')}</span>
+        </div>
+        <div class="row">
+          <div class="tags">
+            <span class="tag">₹ ${Number(deal.value||0).toLocaleString()}</span>
+            ${deal.closeDate ? `<span class="tag">📅 ${deal.closeDate}</span>`: ''}
+            <span class="tag">${deal.status}</span>
+          </div>
+        </div>
+        ${deal.notes ? `<small class="muted">📝 ${escapeHtml(deal.notes)}</small>`: ''}
+      `;
+
+      card.querySelector('[data-edit]').addEventListener('click', () => openModal(deal));
+      card.querySelector('[data-del]').addEventListener('click', () => deleteDeal(deal.id));
+
+      container.appendChild(card);
+    }
+
+    function updateCounts(){
+      for(const col of DEFAULT_COLUMNS){
+        const count = deals.filter(d=>d.status===col.key).length;
+        const el = document.querySelector(`[data-count="${col.key}"]`);
+        if(el) el.textContent = String(count);
+      }
+    }
+
+    function refreshLists(){
+      $$('.list').forEach(l=> l.innerHTML = '');
+      for(const d of deals){ addDealCard(d); }
+      updateCounts();
+    }
+
+    function escapeHtml(str=''){
+      return str.replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#039;'}[s]));
+    }
+
+    /* ===============================
+       DnD
+       =============================== */
+    let dragId = null;
+    function onDragStart(e){
+      dragId = e.currentTarget.dataset.id;
+      e.dataTransfer.setData('text/plain', dragId);
+      e.currentTarget.classList.add('ghost');
+      playSound('drag');
+    }
+    function onDragEnd(e){ e.currentTarget.classList.remove('ghost'); dragId = null; }
+    function onDragOver(e){ e.preventDefault(); e.currentTarget.classList.add('drop-hint'); }
+    function onDrop(e){
+      e.preventDefault(); e.currentTarget.classList.remove('drop-hint');
+      const id = e.dataTransfer.getData('text/plain') || dragId; if(!id) return;
+      const status = e.currentTarget.dataset.status;
+      const deal = deals.find(d=>d.id===id);
+      if(!deal) return;
+      const old = deal.status;
+      deal.status = status;
+      save();
+      refreshLists();
+      showToast(`Moved to <b>${status}</b>`);
+      if(status==='Won'){ launchConfetti(); playSound('success'); }
+      else if(status==='Lost'){ failureReaction(); playSound('fail'); }
+      else if(old!==status){ playSound('ding'); }
+    }
+
+    /* ===============================
+       CRUD
+       =============================== */
+    const modal = $('#dealModal');
+    const form = $('#dealForm');
+
+    function openModal(deal=null){
+      $('#modalTitle').textContent = deal ? 'Edit Deal' : 'Add Deal';
+      $('#dealId').value = deal?.id || '';
+      $('#title').value = deal?.title || '';
+      $('#company').value = deal?.company || '';
+      $('#owner').value = deal?.owner || '';
+      $('#value').value = deal?.value ?? '';
+      $('#closeDate').value = deal?.closeDate || '';
+      $('#notes').value = deal?.notes || '';
+      $('#status').value = deal?.status || 'New';
+      modal.showModal();
+    }
+
+    function upsertFromForm(){
+      const id = $('#dealId').value || uid();
+      const obj = {
+        id,
+        title: $('#title').value.trim(),
+        company: $('#company').value.trim(),
+        owner: $('#owner').value.trim(),
+        value: Number($('#value').value || 0),
+        closeDate: $('#closeDate').value || undefined,
+        notes: $('#notes').value.trim(),
+        status: $('#status').value
+      };
+      if(!obj.title || !obj.company){
+        playSound('fail');
+        failureReaction('Please fill required fields');
+        return false;
+      }
+      const idx = deals.findIndex(d=>d.id===id);
+      if(idx>=0){ deals[idx]=obj; showToast('Deal updated'); playSound('ding'); }
+      else{ deals.push(obj); showToast('Deal added'); playSound('bell'); }
+      save(); refreshLists();
+      if(obj.status==='Won'){ launchConfetti(); playSound('success'); }
+      modal.close();
+      return true;
+    }
+
+    function deleteDeal(id){
+      const d = deals.find(x=>x.id===id);
+      if(!d) return;
+      if(!confirm(`Delete deal "${d.title}"?`)) return;
+      deals = deals.filter(x=>x.id!==id);
+      save(); refreshLists();
+      showToast('Deal deleted');
+      playSound('fail');
+      failureReaction();
+    }
+
+    /* ===============================
+       Toast, Effects & Sounds
+       =============================== */
+    function showToast(html){
+      const t = $('#toast');
+      t.innerHTML = html; t.style.display='block';
+      setTimeout(()=>{ t.style.display='none'; }, 2000);
+    }
+
+    function failureReaction(msg){
+      const board = $('#board');
+      board.classList.add('shake');
+      setTimeout(()=> board.classList.remove('shake'), 500);
+      const lostCol = document.querySelector('[data-status="Lost"]').closest('.col');
+      if(lostCol){ lostCol.classList.add('flash-red'); setTimeout(()=>lostCol.classList.remove('flash-red'), 800); }
+      if(msg) showToast(msg);
+    }
+
+    // Confetti: light-weight canvas burst
+    const confetti = document.getElementById('confetti');
+    const ctx = confetti.getContext('2d');
+    let confettiPieces = [];
+    function launchConfetti(){
+      resizeCanvas();
+      confettiPieces = Array.from({length: 140}, () => ({
+        x: Math.random()*confetti.width,
+        y: -10,
+        r: 4+Math.random()*4,
+        a: Math.random()*Math.PI*2,
+        s: 2+Math.random()*3,
+        w: 6+Math.random()*10,
+        h: 2+Math.random()*4,
+      }));
+      let t = 0, maxT = 2200; // ms
+      const start = performance.now();
+      (function tick(now){
+        t = now - start; drawConfetti();
+        if(t < maxT){ requestAnimationFrame(tick); }
+        else { ctx.clearRect(0,0,confetti.width, confetti.height); }
+      })(start);
+    }
+    function drawConfetti(){
+      ctx.clearRect(0,0,confetti.width, confetti.height);
+      confettiPieces.forEach(p=>{
+        p.y += p.s; p.x += Math.sin(p.y*0.05);
+        p.a += 0.1;
+        ctx.save();
+        ctx.translate(p.x, p.y); ctx.rotate(p.a);
+        // No specific colors requested? We'll create a rainbow without hard-coding exact values
+        ctx.fillStyle = `hsl(${(p.x+p.y)%360} 80% 60%)`;
+        ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+        ctx.restore();
+      });
+    }
+    function resizeCanvas(){ confetti.width = innerWidth; confetti.height = innerHeight; }
+    addEventListener('resize', resizeCanvas);
+
+    // Web Audio beeps: bell/ding/fail/drag/success
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type='ding'){
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.connect(g); g.connect(audioCtx.destination);
+      let freq=880, t=audioCtx.currentTime;
+      const env = (t0, a=0.005, d=0.25, s=0.0001) => {
+        g.gain.cancelScheduledValues(t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.6, t0+a);
+        g.gain.exponentialRampToValueAtTime(s, t0+a+d);
+      };
+      switch(type){
+        case 'bell': // sweet add chime
+          o.type = 'sine'; freq=1046; o.frequency.setValueAtTime(freq, t);
+          env(t, 0.004, 0.45, 0.0001);
+          // add second overtone for bell
+          const o2 = audioCtx.createOscillator(); const g2 = audioCtx.createGain();
+          o2.type='sine'; o2.frequency.setValueAtTime(1567, t); g2.gain.setValueAtTime(0.2, t);
+          o2.connect(g2); g2.connect(audioCtx.destination);
+          g2.gain.exponentialRampToValueAtTime(0.0001, t+0.6);
+          o2.start(t); o2.stop(t+0.7);
+          break;
+        case 'ding':
+          o.type='triangle'; freq=1320; o.frequency.setValueAtTime(freq, t);
+          env(t, 0.003, 0.18, 0.0001);
+          break;
+        case 'drag':
+          o.type='square'; o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(330, t+0.12);
+          env(t, 0.005, 0.12, 0.0001);
+          break;
+        case 'fail':
+          o.type='sawtooth'; o.frequency.setValueAtTime(280, t);
+          g.gain.setValueAtTime(0.6, t);
+          o.frequency.exponentialRampToValueAtTime(90, t+0.25);
+          g.gain.exponentialRampToValueAtTime(0.0001, t+0.25);
+          break;
+        case 'success':
+          o.type='sine'; o.frequency.setValueAtTime(740, t);
+          env(t, 0.002, 0.2, 0.0001);
+          // quick up arpeggio
+          setTimeout(()=> playSound('ding'), 90);
+          break;
+      }
+      o.start(t);
+      o.stop(t+0.7);
+    }
+
+    /* ===============================
+       Events
+       =============================== */
+    $('#addDealBtn').addEventListener('click', ()=> openModal());
+    $('#clearAllBtn').addEventListener('click', ()=>{
+      if(confirm('Reset board to sample data?')){ localStorage.removeItem(STORAGE_KEY); load(); renderBoard(); showToast('Board reset'); }
+    });
+    $('#closeModal').addEventListener('click', ()=> modal.close());
+    form.addEventListener('submit', (e)=>{ e.preventDefault(); upsertFromForm(); });
+
+    /* ===============================
+       Icons per column
+       =============================== */
+    function iconFor(key){
+      const map = { New:'✨', Qualified:'✅', Proposal:'🧾', Negotiation:'🤝', Won:'🏆', Lost:'🪦' };
+      return `<span>${map[key]||'📦'}</span>`;
+    }
+
+    /* ===============================
+       Init
+       =============================== */
+    load(); renderBoard();
+  </script>
+</body>
+</html>
